@@ -48,7 +48,7 @@
         <log4s.version>1.10.0</log4s.version>
         <logback.version>1.6.5</logback.version>
         <metrics.jmx.version>4.2.39</metrics.jmx.version>
-        <objenesis.version>3.5</objenesis.version>
+        <objenesis.version>3.6</objenesis.version>
         <opentelemetry.version>1.67.0</opentelemetry.version>
         <paranamer.version>2.8.3</paranamer.version>
         <pekko.management.version>1.2.1</pekko.management.version>
