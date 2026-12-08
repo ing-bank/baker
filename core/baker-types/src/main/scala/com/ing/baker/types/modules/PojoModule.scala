@@ -1,9 +1,14 @@
 package com.ing.baker.types.modules
 
-import java.lang.reflect.Modifier
-
 import com.ing.baker.types._
 import org.objenesis.ObjenesisStd
+
+import java.lang.reflect.Modifier
+
+object PojoModule {
+  // ObjenesisStd is somehow bypassing the constructor
+  val objenesis = new ObjenesisStd(true) // or ObjenesisSerializer
+}
 
 class PojoModule extends TypeModule {
 
@@ -22,8 +27,7 @@ class PojoModule extends TypeModule {
 
       val pojoClass = getBaseClass(javaType)
 
-      // ObjenesisStd is somehow bypassing the constructor
-      val objenesis = new ObjenesisStd // or ObjenesisSerializer
+      val objenesis = PojoModule.objenesis
 
       val classInstantiator = objenesis.getInstantiatorOf(pojoClass)
 
