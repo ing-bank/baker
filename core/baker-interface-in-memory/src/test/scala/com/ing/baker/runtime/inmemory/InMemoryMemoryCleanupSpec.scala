@@ -7,7 +7,7 @@ import com.ing.baker.recipe.common.InteractionFailureStrategy
 import com.ing.baker.recipe.scaladsl.Recipe
 import com.ing.baker.runtime.catseffect.EffectSupport
 import com.ing.baker.runtime.catseffect.EffectSupport.fromCompletableFuture
-import com.ing.baker.runtime.common.BakerException.NoSuchProcessException
+import com.ing.baker.runtime.common.BakerException.{NoSuchProcessException, ProcessDeletedException}
 import com.ing.baker.runtime.model.{BakerConfig, BakerF, InteractionInstance}
 import com.ing.baker.runtime.scaladsl.{EventInstance, RecipeInstanceState}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -258,5 +258,68 @@ class InMemoryMemoryCleanupSpec extends AnyFlatSpec with Matchers with Retries {
     Thread.sleep(120)
 
     assertThrowsCause[NoSuchProcessException](baker.getRecipeInstanceState(recipeInstanceId).join())
+  }
+
+  it should "delete a process manually keeping it in the index when removeFromIndex is false" in {
+    val recipeInstanceId = UUID.randomUUID().toString
+    val baker = buildBaker(
+      BakerConfig.default().withAllowAddingRecipeWithoutRequiringInstances(true), List.empty).join()
+    val recipeId = RecipeCompiler.compileRecipe(TestRecipe.getRecipe("InMemoryDeleteFalse")).recipeId
+    baker.addRecipe(RecipeCompiler.compileRecipe(TestRecipe.getRecipe("InMemoryDeleteFalse")), validate = false).join()
+    baker.bake(recipeId, recipeInstanceId).join()
+    baker.hasRecipeInstance(recipeInstanceId).join() shouldBe true
+
+    baker.deleteRecipeInstance(recipeInstanceId, removeFromIndex = false).join()
+
+    // Tombstone stays in the index: the id is known, but no longer active and cannot be reused
+    baker.hasRecipeInstance(recipeInstanceId).join() shouldBe true
+    baker.getAllRecipeInstancesMetadata.join().map(_.recipeInstanceId) should not contain recipeInstanceId
+    assertThrowsCause[ProcessDeletedException](baker.bake(recipeId, recipeInstanceId).join())
+    assertThrowsCause[ProcessDeletedException](baker.getRecipeInstanceState(recipeInstanceId).join())
+
+    // Deleting again with removeFromIndex = true removes the tombstone as well
+    baker.deleteRecipeInstance(recipeInstanceId, removeFromIndex = true).join()
+    baker.hasRecipeInstance(recipeInstanceId).join() shouldBe false
+    baker.bake(recipeId, recipeInstanceId).join()
+  }
+
+  it should "delete a process manually removing it from the index when removeFromIndex is true" in {
+    val recipeInstanceId = UUID.randomUUID().toString
+    val baker = buildBaker(
+      BakerConfig.default().withAllowAddingRecipeWithoutRequiringInstances(true), List.empty).join()
+    val recipeId = RecipeCompiler.compileRecipe(TestRecipe.getRecipe("InMemoryDeleteTrue")).recipeId
+    baker.addRecipe(RecipeCompiler.compileRecipe(TestRecipe.getRecipe("InMemoryDeleteTrue")), validate = false).join()
+    baker.bake(recipeId, recipeInstanceId).join()
+
+    baker.deleteRecipeInstance(recipeInstanceId, removeFromIndex = true).join()
+
+    baker.hasRecipeInstance(recipeInstanceId).join() shouldBe false
+    // The id can be baked again immediately
+    baker.bake(recipeId, recipeInstanceId).join()
+    baker.hasRecipeInstance(recipeInstanceId).join() shouldBe true
+  }
+
+  it should "delete a process manually with the single argument overload" in {
+    val recipeInstanceId = UUID.randomUUID().toString
+    val baker = buildBaker(
+      BakerConfig.default().withAllowAddingRecipeWithoutRequiringInstances(true), List.empty).join()
+    val recipeId = RecipeCompiler.compileRecipe(TestRecipe.getRecipe("InMemoryDeleteSingleArg")).recipeId
+    baker.addRecipe(RecipeCompiler.compileRecipe(TestRecipe.getRecipe("InMemoryDeleteSingleArg")), validate = false).join()
+    baker.bake(recipeId, recipeInstanceId).join()
+
+    baker.deleteRecipeInstance(recipeInstanceId).join()
+
+    baker.hasRecipeInstance(recipeInstanceId).join() shouldBe true
+    assertThrowsCause[ProcessDeletedException](baker.bake(recipeId, recipeInstanceId).join())
+  }
+
+  it should "fail deleting a process that does not exist" in {
+    val baker = buildBaker(
+      BakerConfig.default().withAllowAddingRecipeWithoutRequiringInstances(true), List.empty).join()
+
+    assertThrowsCause[NoSuchProcessException](
+      baker.deleteRecipeInstance(UUID.randomUUID().toString, removeFromIndex = false).join())
+    assertThrowsCause[NoSuchProcessException](
+      baker.deleteRecipeInstance(UUID.randomUUID().toString, removeFromIndex = true).join())
   }
 }

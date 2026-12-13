@@ -37,6 +37,35 @@ trait RecipeInstanceManager[F[_]] {
 
   def remove(recipeInstanceId: String): F[Unit]
 
+  /**
+    * Replaces an active instance with a `Deleted` tombstone keeping the id in the index.
+    * The default implementation removes the instance completely; managers that support an
+    * index (such as the in-memory manager) override this to store the tombstone instead.
+    */
+  protected def markDeleted(recipeInstanceId: String, recipeId: String, createdOn: Long, deletedOn: Long): F[Unit] =
+    remove(recipeInstanceId)
+
+  /**
+    * Manually deletes a recipe instance. With `removeFromIndex = false` the instance is marked
+    * as `Deleted` in the index so the id cannot be reused until it is forgotten, mirroring the
+    * actor based runtimes. With `removeFromIndex = true` all references are removed directly,
+    * allowing the id to be baked again immediately.
+    *
+    * @throws BakerException.NoSuchProcessException if there is no instance (active or deleted) with the given id
+    */
+  def delete(recipeInstanceId: String, removeFromIndex: Boolean)(implicit async: AsyncSupport[F]): F[Unit] =
+    fetch(recipeInstanceId).flatMap {
+      case None =>
+        async.raiseError(BakerException.NoSuchProcessException(recipeInstanceId))
+      case Some(RecipeInstanceStatus.Deleted(_, _, _)) =>
+        if (removeFromIndex) remove(recipeInstanceId) else async.unit
+      case Some(RecipeInstanceStatus.Active(recipeInstance, _)) =>
+        if (removeFromIndex) remove(recipeInstanceId)
+        else recipeInstance.state.get.flatMap { currentState =>
+          markDeleted(recipeInstanceId, currentState.recipe.recipeId, currentState.createdOn, System.currentTimeMillis())
+        }
+    }
+
   def idleStop(recipeInstanceId: String): F[Unit]
 
   def getAllRecipeInstancesMetadata: F[Set[RecipeInstanceMetadata]]

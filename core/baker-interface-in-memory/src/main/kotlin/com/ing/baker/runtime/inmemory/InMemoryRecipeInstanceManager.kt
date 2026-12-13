@@ -98,7 +98,9 @@ class InMemoryRecipeInstanceManager(
     @Suppress("UNCHECKED_CAST")
     override fun getAllRecipeInstancesMetadata(): InMemoryEffect<ScalaSet<RecipeInstanceMetadata>> =
         InMemoryEffects.defer {
-            store.entries.map { (recipeInstanceId, status) ->
+            // Deleted instances are kept in the index as tombstones but, like the actor based
+            // runtimes, they are not part of the active index returned here.
+            store.entries.filter { it.value is Active<*> }.map { (recipeInstanceId, status) ->
                 when (status) {
                     is Active<*> -> {
                         val recipeInstance = status.recipeInstance() as RecipeInstance<InMemoryEffect<*>>
@@ -146,6 +148,19 @@ class InMemoryRecipeInstanceManager(
         idleStop(recipeInstanceId).flatMap {
             InMemoryEffects.delay {
                 store.remove(recipeInstanceId)
+            }
+        }.map { BoxedUnit.UNIT }
+
+    override fun markDeleted(
+        recipeInstanceId: String,
+        recipeId: String,
+        createdOn: Long,
+        deletedOn: Long
+    ): InMemoryEffect<BoxedUnit> =
+        idleStop(recipeInstanceId).flatMap {
+            InMemoryEffects.delay {
+                val status = Deleted<InMemoryEffect<*>>(recipeId, createdOn, deletedOn) as RecipeInstanceStatus<InMemoryEffect<*>>
+                store[recipeInstanceId] = status
             }
         }.map { BoxedUnit.UNIT }
 
