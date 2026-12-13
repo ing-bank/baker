@@ -69,6 +69,9 @@ class Baker(private val baker: scaladsl.Baker) extends BakerCommon {
   def deleteRecipeInstance(recipeInstanceId: String, removeFromIndex: Boolean): CompletableFuture[Void] =
     toCompletableFutureVoid(baker.deleteRecipeInstance(recipeInstanceId, removeFromIndex))
 
+  override def deleteRecipeInstance(recipeInstanceId: String): CompletableFuture[Void] =
+    deleteRecipeInstance(recipeInstanceId, false)
+
   @Deprecated
   @deprecated("This method is deprecated and will be removed after December 1st, 2026. Please use fireSensoryEventAndAwaitReceived instead.", "5.1.0")
   def fireEventAndResolveWhenReceived(@Nonnull recipeInstanceId: String, @Nonnull event: EventInstance, @Nonnull correlationId: Optional[String]): CompletableFuture[SensoryEventStatus] =

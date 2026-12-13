@@ -174,7 +174,10 @@ abstract class BakerF[F[_]](implicit components: BakerComponents[F], sync: SyncS
    * @return
    */
   override def deleteRecipeInstance(recipeInstanceId: String, removeFromIndex: Boolean): F[Unit] =
-    components.recipeInstanceManager.remove(recipeInstanceId)
+    timeoutAsBaker(
+      components.recipeInstanceManager.delete(recipeInstanceId, removeFromIndex),
+      config.processEventTimeout.toScala,
+      "deleteRecipeInstance")
 
   /**
     * Notifies Baker that an event has happened and waits until the event was accepted but not executed by the process.
@@ -475,6 +478,14 @@ abstract class BakerF[F[_]](implicit components: BakerComponents[F], sync: SyncS
         mapK(self.executeSingleInteraction(interactionId, ingredients))
       override def bake(recipeId: String, recipeInstanceId: String): G[Unit] =
         mapK(self.bake(recipeId, recipeInstanceId))
+      override def bake(recipeId: String, recipeInstanceId: String, metadata: Map[String, String]): G[Unit] =
+        mapK(self.bake(recipeId, recipeInstanceId, metadata))
+      override def deleteRecipeInstance(recipeInstanceId: String, removeFromIndex: Boolean): G[Unit] =
+        mapK(self.deleteRecipeInstance(recipeInstanceId, removeFromIndex))
+      override def hasRecipeInstance(recipeInstanceId: String): G[Boolean] =
+        mapK(self.hasRecipeInstance(recipeInstanceId))
+      override def addMetaData(recipeInstanceId: String, metadata: Map[String, String]): G[Unit] =
+        mapK(self.addMetaData(recipeInstanceId, metadata))
       override def fireEventAndResolveWhenReceived(recipeInstanceId: String, event: EventInstance, correlationId: Option[String]): G[SensoryEventStatus] =
         mapK(self.fireEventAndResolveWhenReceived(recipeInstanceId, event, correlationId))
       override def fireEventAndResolveWhenCompleted(recipeInstanceId: String, event: EventInstance, correlationId: Option[String]): G[SensoryEventResult] =

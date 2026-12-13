@@ -116,11 +116,21 @@ trait Baker[F[_]] extends LanguageApi {
   /**
    * Deletes a recipeInstance. Once deleted the instance will be marked as `Deleted` in the index and then removed after a while.
    * Use `removeFromIndex` to remove all references to the instance directly allowing you to create a new instance with the same id again.
-   * @param recipeInstanceId The identifier for the newly baked process
+   * @param recipeInstanceId The identifier of the recipe instance to delete
    * @param removeFromIndex If enabled removes all references to the id directly
    * @return
    */
   def deleteRecipeInstance(recipeInstanceId: String, removeFromIndex: Boolean): F[UnitType]
+
+  /**
+   * Deletes a recipeInstance, keeping it in the index as `Deleted` (see [[deleteRecipeInstance(_, _)]]).
+   * This allows manually cleaning up a process, for example from a scheduled batch job, without having
+   * to configure a retention period on the recipe.
+   *
+   * @param recipeInstanceId The identifier of the recipe instance to delete
+   * @return
+   */
+  def deleteRecipeInstance(recipeInstanceId: String): F[UnitType] = deleteRecipeInstance(recipeInstanceId, removeFromIndex = false)
 
   /**
    * Fires a sensory event for a given recipe instance and waits until it has been accepted and persisted.
