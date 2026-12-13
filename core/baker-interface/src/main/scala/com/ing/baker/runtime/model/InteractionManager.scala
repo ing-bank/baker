@@ -12,8 +12,15 @@ import com.ing.baker.runtime.catseffect.SyncSupport
 
 object InteractionManager {
 
-  private lazy val AllowSupersetForOutputTypes: Boolean =
-    ConfigFactory.load().getBoolean("baker.interactions.allow-superset-for-output-types")
+  private lazy val AllowSupersetForOutputTypes: Boolean = {
+    val config = ConfigFactory.load()
+    val path = "baker.interactions.allow-superset-for-output-types"
+    // The setting is only supplied by the cluster (akka/pekko) runtime reference.conf.
+    // In-memory users may not have it on the classpath (or it may be lost when packaged
+    // into a fat jar, see issue #1855), so fall back to the default of false instead of
+    // throwing a ConfigException.Missing.
+    config.hasPath(path) && config.getBoolean(path)
+  }
 
   sealed trait InteractionIncompatible
   case object NameNotFound extends InteractionIncompatible
